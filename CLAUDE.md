@@ -10,9 +10,19 @@ Chạy qua WiFi nội bộ từ mini-PC, không cần internet để vận hành
 - `docs/` — Tài liệu kỹ thuật
 - `scripts/` — CLI utilities
 
+## UI / Responsive — Tablet-first
+- **Primary target**: Android tablet, màn hình ~1280×800 (landscape) hoặc ~800×1280 (portrait)
+- **Responsive priority**: Tablet → Desktop → Mobile (không phải mobile-first)
+- Layout dùng `max-w-5xl mx-auto` để centered trên desktop; full-width trên tablet/phone
+- Touch targets tối thiểu **48px** (nút, ô input, tile bấm); recommended 56–64px cho thao tác chính
+- Grid mặc định trên tablet: `grid-cols-4` hoặc `grid-cols-5`; thu về `grid-cols-2` trên mobile (`sm:`)
+- Font size tối thiểu 13px cho label, 15px cho nội dung chính — không nhỏ hơn để đọc rõ trên tablet
+- Tránh `hover:` làm primary interaction — dùng `active:` (touch) là chính
+- Sử dụng `touch-action: manipulation` để loại bỏ 300ms tap delay
+- Safe area: thêm `pb-safe` / `pt-safe` nếu chạy fullscreen trên tablet có notch
+
 ## Luật khi code
 - Không thêm auth/login — hệ thống không có xác thực
-- Touch targets tối thiểu 48px (tablet UI)
 - Offline-first: mọi write phải vào IndexedDB nếu server offline
 - Thêm endpoint mới: schema → service → router (theo thứ tự)
 - Thêm field DB: migration SQL → ORM model → Pydantic schema

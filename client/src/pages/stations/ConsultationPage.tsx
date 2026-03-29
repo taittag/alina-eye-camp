@@ -132,9 +132,12 @@ export function ConsultationPage() {
       <div className="flex items-center gap-3 mb-4">
         <button
           onClick={() => navigate('/station/consultation')}
-          className="text-gray-500 hover:text-gray-700 min-h-0 p-1 text-xl"
+          className="w-10 h-10 rounded-xl flex items-center justify-center text-gray-500 hover:bg-gray-100 transition-colors min-h-0"
         >
-          ←
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+            <polyline points="15 18 9 12 15 6"/>
+          </svg>
         </button>
         <h1 className="text-2xl font-bold text-gray-900">💬 Tư vấn</h1>
       </div>
@@ -154,7 +157,8 @@ export function ConsultationPage() {
           <button
             onClick={handleAdvance}
             disabled={advanceStation.isPending}
-            className="w-full bg-sky-500 hover:bg-sky-600 disabled:opacity-50 text-white py-3 rounded-xl font-semibold"
+            className="btn-solid"
+            style={{ background: 'var(--c-cons)' }}
           >
             {advanceStation.isPending ? '⏳ Đang chuyển...' : 'Chuyển sang Thu ngân →'}
           </button>
@@ -248,7 +252,8 @@ export function ConsultationPage() {
           <button
             type="submit"
             disabled={submitting || !form.group_number}
-            className="w-full bg-purple-600 hover:bg-purple-700 disabled:opacity-50 text-white py-4 rounded-xl font-bold text-base"
+            className="btn-solid"
+            style={{ background: 'var(--c-cons)' }}
           >
             {submitting ? '⏳ Đang lưu...' : '💾 Lưu kết quả tư vấn'}
           </button>

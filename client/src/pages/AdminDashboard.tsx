@@ -51,9 +51,12 @@ export function AdminDashboard() {
         <div className="flex items-center gap-3">
           <button
             onClick={() => navigate(-1)}
-            className="text-gray-500 hover:text-gray-700 min-h-0 p-1 text-xl"
+            className="w-10 h-10 rounded-xl flex items-center justify-center text-gray-500 hover:bg-gray-100 transition-colors min-h-0"
           >
-            ←
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+              strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+              <polyline points="15 18 9 12 15 6"/>
+            </svg>
           </button>
           <h1 className="text-2xl font-bold text-gray-900">Dashboard</h1>
         </div>

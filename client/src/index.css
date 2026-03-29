@@ -24,6 +24,10 @@
 
   --radius: 12px;
   --radius-lg: 16px;
+
+  /* Safe area insets (notched devices) */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bot: env(safe-area-inset-bottom, 0px);
 }
 
 /* ── Base ─────────────────────────────────────────────── */
@@ -39,6 +43,9 @@
     background: var(--bg);
     color: var(--text);
     font-family: 'Noto Sans', system-ui, sans-serif;
+    overscroll-behavior: none;        /* no elastic bounce on tablet */
+    touch-action: manipulation;       /* kill 300ms tap delay */
+    -webkit-text-size-adjust: 100%;   /* prevent font scaling on rotate */
   }
 
   /* Touch targets */
@@ -139,3 +146,11 @@
   font-size: 34px;
 }
 .drum-item:hover { color: #4B5563; }
+
+/* ── Pulse dot (NetworkBanner) ─────────────────────────── */
+@keyframes pulseDot {
+  0%, 100% { opacity: 1; }
+  50%       { opacity: 0.3; }
+}
+.animate-pulse-dot { animation: pulseDot 1.5s ease-in-out infinite; }
+.safe-paddings { padding-top: var(--safe-top); padding-bottom: var(--safe-bot); }

@@ -1,510 +1,273 @@
-import { useState, useRef, useEffect, useCallback } from 'react'
+import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { ChevronLeft, ChevronRight, User, Phone, CheckCircle, CalendarDays } from 'lucide-react'
+import { motion, AnimatePresence } from 'framer-motion'
+
 import { useEventStore } from '../../store/event.store'
 import { useCreatePatient } from '../../hooks/usePatient'
 import { addToSyncQueue } from '../../lib/db'
-import { QRCodeDisplay } from '../../components/shared/QRCodeDisplay'
+import { api } from '../../lib/api'
+
+import { PageTransition } from '../../components/ui/PageTransition'
+import { Button } from '../../components/ui/Button'
+import { Card, CardContent } from '../../components/ui/Card'
+import { Input } from '../../components/ui/Input'
+import { Label } from '../../components/ui/Label'
+import { TouchNumpad } from '../../components/ui/TouchNumpad'
 
 type Gender = 'M' | 'F'
-type Step = 'name' | 'birth' | 'gender' | 'phone' | 'done'
+type Step = 'name' | 'gender' | 'birth' | 'phone' | 'done'
 
 interface FormState {
   full_name: string
-  birth_year: number | null
+  birth_year: string
   gender: Gender | null
-  phone: string   // 10 digits
+  phone: string
 }
 
 interface CreatedPatient {
   id: string
-  patient_code?: string
   patientCode?: string
-  full_name?: string
+  patient_code?: string
   fullName?: string
-  qr_code?: string
+  full_name?: string
   qrCode?: string
+  qr_code?: string
 }
 
-const CURRENT_YEAR = new Date().getFullYear()
-const YEARS = Array.from({ length: CURRENT_YEAR - 1919 }, (_, i) => CURRENT_YEAR - 4 - i)
-// e.g. 2022, 2021, ... 1920 — descending so youngest is first
-const ITEM_H = 60  // px per drum item
-
-/* ── Drum year picker ─────────────────────────────────────── */
-function YearDrum({ value, onChange }: { value: number | null; onChange: (y: number) => void }) {
-  const containerRef = useRef<HTMLDivElement>(null)
-  const isScrolling  = useRef(false)
-
-  const scrollToYear = useCallback((year: number, smooth = true) => {
-    const idx = YEARS.indexOf(year)
-    if (idx < 0 || !containerRef.current) return
-    const offset = idx * ITEM_H - (240 / 2 - ITEM_H / 2)
-    containerRef.current.scrollTo({ top: Math.max(0, offset), behavior: smooth ? 'smooth' : 'instant' })
-  }, [])
-
-  // Init scroll position
-  useEffect(() => {
-    const year = value ?? 1980
-    scrollToYear(year, false)
-  }, [value, scrollToYear])
-
-  const handleScroll = () => {
-    if (!containerRef.current || isScrolling.current) return
-    const scrollTop = containerRef.current.scrollTop
-    const idx = Math.round((scrollTop + (240 / 2 - ITEM_H / 2)) / ITEM_H)
-    const clamped = Math.max(0, Math.min(YEARS.length - 1, idx))
-    const snapped = YEARS[clamped]
-    if (snapped !== value) onChange(snapped)
-  }
-
-  return (
-    <div className="relative select-none" style={{ width: '100%' }}>
-      {/* Selection highlight */}
-      <div
-        className="absolute left-0 right-0 pointer-events-none z-10 rounded-2xl"
-        style={{
-          top: '50%', transform: 'translateY(-50%)',
-          height: ITEM_H,
-          background: 'rgba(27, 168, 112, 0.12)',
-          border: '2px solid #1BA870',
-        }}
-      />
-
-      {/* Fade top */}
-      <div className="absolute inset-x-0 top-0 h-16 pointer-events-none z-10"
-        style={{ background: 'linear-gradient(to bottom, white, transparent)' }} />
-      {/* Fade bottom */}
-      <div className="absolute inset-x-0 bottom-0 h-16 pointer-events-none z-10"
-        style={{ background: 'linear-gradient(to top, white, transparent)' }} />
-
-      <div
-        ref={containerRef}
-        className="drum-wrap"
-        onScroll={handleScroll}
-      >
-        {/* Padding items */}
-        <div style={{ height: 240 / 2 - ITEM_H / 2 }} />
-
-        {YEARS.map(y => (
-          <div
-            key={y}
-            className={`drum-item ${y === value ? 'selected' : ''}`}
-            onClick={() => { onChange(y); scrollToYear(y) }}
-          >
-            {y}
-          </div>
-        ))}
-
-        <div style={{ height: 240 / 2 - ITEM_H / 2 }} />
-      </div>
-    </div>
-  )
-}
-
-/* ── Phone numpad ─────────────────────────────────────────── */
-const KEYS: (string | null)[] = ['1','2','3','4','5','6','7','8','9',null,'0','⌫']
-
-function PhoneNumpad({ value, onChange }: { value: string; onChange: (v: string) => void }) {
-  const append = (d: string) => { if (value.length < 10) onChange(value + d) }
-  const del    = () => onChange(value.slice(0, -1))
-
-  return (
-    <div className="flex flex-col gap-3">
-      {/* Digit display */}
-      <div className="flex gap-2 justify-center">
-        {Array.from({ length: 10 }).map((_, i) => (
-          <div
-            key={i}
-            className="flex-1 flex items-center justify-center rounded-xl border-2 font-bold"
-            style={{
-              height: 52,
-              fontSize: 22,
-              borderColor: i < value.length ? 'var(--c-reg)' : '#D1D5DB',
-              background:  i < value.length ? '#EDFAF5' : '#F9FAFB',
-              color: '#111827',
-              maxWidth: 44,
-            }}
-          >
-            {value[i] ?? ''}
-          </div>
-        ))}
-      </div>
-
-      {/* Number grid */}
-      <div className="grid grid-cols-3 gap-2.5">
-        {KEYS.map((k, i) => {
-          if (k === null) return <div key={i} />
-          if (k === '⌫') {
-            return (
-              <button
-                key={i}
-                onPointerDown={e => { e.preventDefault(); del() }}
-                className="numkey text-3xl"
-                style={{ background: '#FEF2F2', borderColor: '#FECACA', color: '#DC2626' }}
-              >
-                ⌫
-              </button>
-            )
-          }
-          return (
-            <button
-              key={i}
-              onPointerDown={e => { e.preventDefault(); append(k) }}
-              className="numkey"
-              style={{ fontSize: 28 }}
-            >
-              {k}
-            </button>
-          )
-        })}
-      </div>
-
-      {/* Clear */}
-      {value.length > 0 && (
-        <button
-          onClick={() => onChange('')}
-          className="text-sm text-gray-400 hover:text-red-500 transition-colors min-h-0 py-1 text-center"
-        >
-          Xóa hết
-        </button>
-      )}
-    </div>
-  )
-}
-
-/* ── Step header ──────────────────────────────────────────── */
-function StepDots({ step }: { step: Step }) {
-  const steps: Step[] = ['name','birth','gender','phone']
-  const idx = steps.indexOf(step)
-  return (
-    <div className="flex gap-2 justify-center">
-      {steps.map((s, i) => (
-        <div
-          key={s}
-          className="rounded-full transition-all"
-          style={{
-            width:  i === idx ? 24 : 8,
-            height: 8,
-            background: i <= idx ? 'var(--c-reg)' : '#D1D5DB',
-          }}
-        />
-      ))}
-    </div>
-  )
-}
-
-/* ── Main page ────────────────────────────────────────────── */
 export function RegistrationFormPage() {
   const navigate = useNavigate()
   const { activeEvent } = useEventStore()
   const createPatient = useCreatePatient(activeEvent?.id ?? '')
 
-  const [step, setStep]     = useState<Step>('name')
-  const [form, setForm]     = useState<FormState>({ full_name: '', birth_year: 1980, gender: null, phone: '' })
-  const [error, setError]   = useState<string | null>(null)
+  const [step, setStep] = useState<Step>('name')
+  const [form, setForm] = useState<FormState>({ full_name: '', birth_year: '', gender: null, phone: '' })
   const [created, setCreated] = useState<CreatedPatient | null>(null)
+  const [saving, setSaving] = useState(false)
 
-  const next = () => {
-    if (step === 'name') {
-      if (!form.full_name.trim()) { setError('Vui lòng nhập họ tên'); return }
-      setError(null); setStep('birth')
-    } else if (step === 'birth') {
-      setStep('gender')
-    } else if (step === 'gender') {
-      setStep('phone')
+  const stepsOrder: Step[] = ['name', 'gender', 'birth', 'phone', 'done']
+
+  const nextStep = async () => {
+    const idx = stepsOrder.indexOf(step)
+    if (idx === stepsOrder.length - 2) {
+      await save()
+    } else {
+      setStep(stepsOrder[idx + 1])
     }
   }
 
-  const submit = async () => {
-    if (!activeEvent) { setError('Chưa chọn sự kiện'); return }
-    setError(null)
+  const prevStep = () => {
+    const idx = stepsOrder.indexOf(step)
+    if (idx > 0) setStep(stepsOrder[idx - 1])
+  }
 
-    const dob = form.birth_year ? `${form.birth_year}-01-01` : null
+  const save = async () => {
+    if (!activeEvent) { alert('Chưa chọn sự kiện'); return }
+    setSaving(true)
     const payload = {
-      event_id:  activeEvent.id,
-      full_name: form.full_name.trim(),
-      dob,
-      gender:    form.gender,
-      phone:     form.phone || null,
-      address:   null,
+      full_name: form.full_name,
+      dob: `${form.birth_year}-01-01`, // simplified DOB handling
+      gender: form.gender,
+      phone: form.phone || undefined,
     }
 
     try {
-      const res = await createPatient.mutateAsync(payload)
-      setCreated(res as CreatedPatient)
+      if (navigator.onLine) {
+        const res = await api.post(`/api/events/${activeEvent.id}/patients`, payload)
+        setCreated(res.data)
+      } else {
+        const fakeId = `temp-${Date.now()}`
+        const code = 'OFFLINE'
+        await addToSyncQueue(`/api/events/${activeEvent.id}/patients`, 'POST', payload)
+        setCreated({ id: fakeId, patientCode: code, fullName: form.full_name, qrCode: `eyecamp://${activeEvent.id}/${fakeId}` })
+      }
       setStep('done')
     } catch {
-      try {
-        await addToSyncQueue(`/api/events/${activeEvent.id}/patients`, 'POST', payload)
-        setError('Không thể kết nối server — đã lưu vào hàng chờ đồng bộ.')
-      } catch {
-        setError('Đăng ký thất bại. Thử lại.')
-      }
+      alert('Đã xảy ra lỗi đăng ký')
+    } finally {
+      setSaving(false)
     }
   }
 
-  const reset = () => {
-    setForm({ full_name: '', birth_year: 1980, gender: null, phone: '' })
-    setCreated(null); setError(null); setStep('name')
+  const slideVariants = {
+    enter: { x: 50, opacity: 0 },
+    center: { x: 0, opacity: 1 },
+    exit: { x: -50, opacity: 0 }
   }
 
-  /* ── SUCCESS screen ────────────────────────────────── */
-  if (step === 'done' && created) {
-    const code = created.patient_code ?? created.patientCode ?? ''
-    const name = created.full_name ?? created.fullName ?? form.full_name
-    return (
-      <div className="p-4 max-w-lg mx-auto flex flex-col gap-4 animate-fade-in">
-        <div className="rounded-2xl p-5 flex items-center gap-4"
-          style={{ background: '#EDFAF5', border: '2px solid #1BA870' }}>
-          <span className="text-4xl">✅</span>
-          <div>
-            <div className="font-bold text-green-800 text-lg">Đăng ký thành công!</div>
-            <div className="text-green-700 font-semibold">{name}</div>
-            {code && <div className="text-green-600 text-sm font-mono mt-0.5">Mã: {code}</div>}
-          </div>
-        </div>
-
-        {created.id && (
-          <QRCodeDisplay
-            patientId={created.id}
-            patientCode={code}
-            fullName={name}
-          />
-        )}
-
-        <div className="flex gap-3">
-          <button
-            onClick={reset}
-            className="btn-solid flex-1"
-            style={{ background: 'var(--c-reg)' }}
-          >
-            + Đăng ký tiếp
-          </button>
-          <button
-            onClick={() => navigate('/station/registration')}
-            className="btn-outline flex-1 border-gray-300 text-gray-700"
-          >
-            Về bàn đăng ký
-          </button>
-        </div>
-      </div>
-    )
-  }
-
-  /* ── FORM screens ──────────────────────────────────── */
   return (
-    <div className="flex flex-col min-h-full" style={{ background: 'var(--bg)' }}>
-
-      {/* Top bar */}
-      <div
-        className="px-4 py-4 flex items-center justify-between"
-        style={{ background: 'var(--c-reg)' }}
-      >
-        <button
-          onClick={() => step === 'name' ? navigate('/station/registration') : setStep(prev =>
-            prev === 'phone' ? 'gender' : prev === 'gender' ? 'birth' : 'name'
-          )}
-          className="w-10 h-10 rounded-xl flex items-center justify-center text-white/80 hover:bg-white/15 min-h-0"
-        >
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-            <polyline points="15 18 9 12 15 6"/>
-          </svg>
-        </button>
-        <div className="text-center">
-          <div className="text-white font-bold text-base">Đăng ký bệnh nhân mới</div>
-          <StepDots step={step} />
+    <PageTransition className="min-h-screen bg-slate-50 flex flex-col safe-paddings">
+      <div className="bg-[#1BA870] text-white px-5 py-4 flex items-center gap-4 sticky top-0 z-10 shadow-sm">
+        <Button size="icon" className="bg-white/20 hover:bg-white/30 text-white rounded-xl" onClick={() => navigate('/station/registration')}>
+           <ChevronLeft size={28} />
+        </Button>
+        <div>
+          <h1 className="font-bold text-xl">Đăng Ký Hồ Sơ Mới</h1>
+          <p className="text-white/80 text-sm font-medium">Trạm Ghi Danh</p>
         </div>
-        <div className="w-10" />
       </div>
 
-      {/* Content */}
-      <div className="flex-1 p-4 max-w-lg mx-auto w-full flex flex-col gap-4 animate-fade-in">
+      <div className="flex-1 flex flex-col items-center justify-center p-6 w-full max-w-2xl mx-auto overflow-hidden">
+        <div className="w-full flex items-center justify-between mb-8 px-4">
+           {stepsOrder.slice(0, 4).map((s, i) => {
+              const active = stepsOrder.indexOf(step) === i
+              const passed = stepsOrder.indexOf(step) > i
+              return (
+                 <div key={s} className="flex flex-col items-center gap-2">
+                    <div className={`w-10 h-10 rounded-full flex items-center justify-center font-bold text-lg transition-colors z-10 
+                       ${active ? 'bg-[#1BA870] text-white shadow-lg ring-4 ring-[#1BA870]/20' : 
+                         passed ? 'bg-emerald-100 text-[#1BA870]' : 'bg-slate-200 text-slate-400'}`}>
+                       {passed ? <CheckCircle size={20} /> : i + 1}
+                    </div>
+                 </div>
+              )
+           })}
+        </div>
 
-        {error && (
-          <div className="rounded-xl p-3.5 text-sm font-medium flex items-center gap-2"
-            style={{ background: '#FEF2F2', color: '#B91C1C', border: '2px solid #FECACA' }}>
-            ❌ {error}
-          </div>
-        )}
+        <AnimatePresence mode="wait">
+          {step === 'name' && (
+            <motion.div key="name" variants={slideVariants} initial="enter" animate="center" exit="exit" transition={{ duration: 0.3 }} className="w-full flex-1 flex flex-col justify-center">
+               <Card className="rounded-[32px] p-8 shadow-xl border-0 shadow-slate-200/50">
+                 <div className="flex justify-center mb-6">
+                    <div className="w-20 h-20 rounded-full bg-emerald-100 text-[#1BA870] flex items-center justify-center">
+                       <User size={36} />
+                    </div>
+                 </div>
+                 <h2 className="text-3xl font-extrabold text-center text-slate-800 mb-2">Họ & Tên Bệnh Nhân</h2>
+                 <p className="text-center text-slate-500 font-medium mb-10 text-lg">Viết hoa chữ cái đầu cho đúng chuẩn</p>
+                 <Input 
+                   autoFocus
+                   placeholder="Vd: Nguyễn Văn A..." 
+                   className="text-center text-2xl h-20 placeholder:text-slate-300"
+                   value={form.full_name}
+                   onChange={e => setForm(p => ({...p, full_name: e.target.value}))}
+                 />
+                 <Button className="w-full h-16 mt-10 text-lg rounded-2xl bg-[#1BA870] hover:bg-[#158C5D] active:bg-[#127A51]" disabled={form.full_name.length < 3} onClick={nextStep}>
+                   Tiếp tục <ChevronRight className="ml-2" />
+                 </Button>
+               </Card>
+            </motion.div>
+          )}
 
-        {/* ── Step: Họ tên ── */}
-        {step === 'name' && (
-          <div className="flex flex-col gap-4 flex-1">
-            <div>
-              <label className="field-label">
-                Họ và tên <span className="text-red-500">*</span>
-              </label>
-              <input
-                type="text"
-                value={form.full_name}
-                onChange={e => setForm(p => ({ ...p, full_name: e.target.value }))}
-                onKeyDown={e => e.key === 'Enter' && next()}
-                placeholder="Nguyễn Văn A"
-                className="field"
-                autoFocus
-                style={{ fontSize: 20 }}
-              />
-              <div className="text-xs text-gray-400 mt-1.5">Nhập đầy đủ họ tên để tạo thẻ bệnh nhân</div>
-            </div>
+          {step === 'gender' && (
+            <motion.div key="gender" variants={slideVariants} initial="enter" animate="center" exit="exit" transition={{ duration: 0.3 }} className="w-full flex-1 flex flex-col justify-center">
+               <Card className="rounded-[32px] p-8 shadow-xl border-0 shadow-slate-200/50">
+                 <h2 className="text-3xl font-extrabold text-center text-slate-800 mb-8">Giới tính</h2>
+                 <div className="grid grid-cols-2 gap-4 h-40">
+                   <button onClick={() => { setForm(p => ({...p, gender: 'M'})); setTimeout(nextStep, 150) }} 
+                           className={`rounded-3xl border-[3px] text-2xl font-bold flex flex-col items-center justify-center transition-all active:scale-95 ${form.gender === 'M' ? 'border-blue-500 bg-blue-50 text-blue-700 shadow-xl shadow-blue-500/20' : 'border-slate-200 text-slate-500 bg-white'}`}>
+                     <span className="text-5xl mb-2">👨</span> Nam
+                   </button>
+                   <button onClick={() => { setForm(p => ({...p, gender: 'F'})); setTimeout(nextStep, 150) }} 
+                           className={`rounded-3xl border-[3px] text-2xl font-bold flex flex-col items-center justify-center transition-all active:scale-95 ${form.gender === 'F' ? 'border-pink-500 bg-pink-50 text-pink-700 shadow-xl shadow-pink-500/20' : 'border-slate-200 text-slate-500 bg-white'}`}>
+                     <span className="text-5xl mb-2">👩</span> Nữ
+                   </button>
+                 </div>
+                 <Button variant="ghost" className="w-full h-16 mt-6 text-lg text-slate-500" onClick={prevStep}>
+                   <ChevronLeft className="mr-2" /> Quay lại
+                 </Button>
+               </Card>
+            </motion.div>
+          )}
 
-            <div className="flex-1" />
+          {step === 'birth' && (
+            <motion.div key="birth" variants={slideVariants} initial="enter" animate="center" exit="exit" transition={{ duration: 0.3 }} className="w-full flex-1 flex flex-col justify-center">
+               <Card className="rounded-[32px] p-8 shadow-xl border-0 shadow-slate-200/50">
+                 <div className="flex justify-center mb-6">
+                    <div className="w-20 h-20 rounded-full bg-amber-100 text-amber-600 flex items-center justify-center">
+                       <CalendarDays size={36} />
+                    </div>
+                 </div>
+                 <h2 className="text-3xl font-extrabold text-center text-slate-800 mb-10">Năm sinh</h2>
+                 
+                 <div className="text-[54px] font-black text-center h-24 mb-6 text-[#1BA870] border-b-2 border-slate-100">
+                    {form.birth_year || <span className="text-slate-300">YYYY</span>}
+                 </div>
 
-            <button onClick={next} className="btn-solid" style={{ background: 'var(--c-reg)' }}>
-              Tiếp theo →
-            </button>
-          </div>
-        )}
+                 <TouchNumpad
+                    value={form.birth_year}
+                    onChange={(v) => {
+                       if (v.length > 4) return
+                       setForm(p => ({ ...p, birth_year: v }))
+                    }}
+                    onSubmit={form.birth_year.length === 4 ? nextStep : undefined}
+                 />
 
-        {/* ── Step: Năm sinh ── */}
-        {step === 'birth' && (
-          <div className="flex flex-col gap-4 flex-1">
-            <div>
-              <label className="field-label">Năm sinh</label>
-              <div className="text-sm text-gray-500 mb-3">Lăn để chọn năm</div>
-            </div>
+                 <Button variant="ghost" className="w-full h-16 mt-2 text-lg text-slate-500" onClick={prevStep}>
+                   <ChevronLeft className="mr-2" /> Quay lại
+                 </Button>
+               </Card>
+            </motion.div>
+          )}
 
-            <div
-              className="rounded-2xl overflow-hidden bg-white"
-              style={{ boxShadow: '0 2px 8px rgba(0,0,0,0.08)', border: '2px solid #E5E7EB' }}
-            >
-              <YearDrum
-                value={form.birth_year}
-                onChange={y => setForm(p => ({ ...p, birth_year: y }))}
-              />
-            </div>
+          {step === 'phone' && (
+            <motion.div key="phone" variants={slideVariants} initial="enter" animate="center" exit="exit" transition={{ duration: 0.3 }} className="w-full flex-1 flex flex-col justify-center">
+               <Card className="rounded-[32px] p-8 shadow-xl border-0 shadow-slate-200/50">
+                 <div className="flex justify-center mb-6">
+                    <div className="w-20 h-20 rounded-full bg-indigo-100 text-indigo-600 flex items-center justify-center">
+                       <Phone size={36} />
+                    </div>
+                 </div>
+                 <h2 className="text-3xl font-extrabold text-center text-slate-800 mb-2">Số điện thoại</h2>
+                 <p className="text-center text-slate-500 text-lg mb-8">Không bắt buộc, có thể bỏ qua</p>
+                 
+                 <div className="text-[44px] font-black text-center h-20 mb-6 tracking-widest text-[#1BA870] border-b-2 border-slate-100">
+                    {form.phone || <span className="text-slate-300">..........</span>}
+                 </div>
 
-            {form.birth_year && (
-              <div className="text-center">
-                <span
-                  className="text-3xl font-bold px-6 py-2 rounded-2xl inline-block"
-                  style={{ background: '#EDFAF5', color: 'var(--c-reg)' }}
-                >
-                  {form.birth_year}
-                </span>
-              </div>
-            )}
+                 <TouchNumpad
+                    value={form.phone}
+                    maxLength={10}
+                    onChange={(v) => setForm(p => ({ ...p, phone: v }))}
+                 />
 
-            <div className="flex-1" />
+                 <div className="flex gap-4 mt-6">
+                    <Button variant="ghost" className="flex-1 h-16 text-lg text-slate-500" onClick={prevStep}>
+                      <ChevronLeft /> Lùi
+                    </Button>
+                    <Button 
+                      className="flex-[2] h-16 text-lg rounded-2xl bg-[#1BA870] shadow-lg shadow-emerald-500/30" 
+                      onClick={nextStep} 
+                      disabled={saving}
+                    >
+                      {saving ? "Đang xử lý..." : "Hoàn Tất"} <CheckCircle className="ml-2" />
+                    </Button>
+                 </div>
+               </Card>
+            </motion.div>
+          )}
 
-            <div className="flex gap-3">
-              <button
-                onClick={() => { setForm(p => ({ ...p, birth_year: null })); setStep('gender') }}
-                className="btn-outline border-gray-300 text-gray-600"
-                style={{ flex: 1 }}
-              >
-                Bỏ qua
-              </button>
-              <button onClick={next} className="btn-solid" style={{ background: 'var(--c-reg)', flex: 2 }}>
-                Tiếp theo →
-              </button>
-            </div>
-          </div>
-        )}
+          {step === 'done' && created && (
+            <motion.div key="done" initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="w-full flex flex-col gap-6 justify-center">
+               <Card className="rounded-[32px] p-10 shadow-2xl border-0 bg-emerald-600 text-white flex flex-col items-center">
+                  <div className="w-24 h-24 rounded-full bg-white/20 flex items-center justify-center mb-6">
+                     <CheckCircle size={48} className="text-white" />
+                  </div>
+                  <h2 className="text-3xl font-extrabold text-center mb-4">Đăng Ký Thành Công</h2>
+                  <div className="bg-white/10 rounded-2xl px-8 py-6 flex flex-col items-center w-full mb-6">
+                     <span className="text-emerald-100 text-lg uppercase tracking-wider font-bold mb-1">Họ & Tên</span>
+                     <span className="text-3xl font-black">{created.fullName || created.full_name}</span>
+                     <span className="text-emerald-100 text-sm mt-3 uppercase tracking-wider font-bold mb-1">Mã BN</span>
+                     <span className="text-2xl font-black bg-white text-emerald-800 px-4 py-1 rounded-lg">{created.patientCode || created.patient_code || '---'}</span>
+                  </div>
 
-        {/* ── Step: Giới tính ── */}
-        {step === 'gender' && (
-          <div className="flex flex-col gap-4 flex-1">
-            <label className="field-label">Giới tính</label>
-
-            <div className="flex flex-col gap-3 flex-1">
-              {/* Nam */}
-              <button
-                onClick={() => setForm(p => ({ ...p, gender: p.gender === 'M' ? null : 'M' }))}
-                className="flex items-center gap-4 rounded-2xl transition-all active:scale-[0.98]"
-                style={{
-                  height: 88,
-                  padding: '0 24px',
-                  background: form.gender === 'M' ? '#1E40AF' : 'white',
-                  border: `3px solid ${form.gender === 'M' ? '#1E40AF' : '#D1D5DB'}`,
-                  boxShadow: form.gender === 'M' ? '0 6px 20px rgba(30,64,175,0.30)' : '0 2px 6px rgba(0,0,0,0.08)',
-                }}
-              >
-                <span style={{ fontSize: 44 }}>👨</span>
-                <span
-                  className="font-bold"
-                  style={{ fontSize: 26, color: form.gender === 'M' ? 'white' : '#1F2937' }}
-                >
-                  Nam
-                </span>
-                {form.gender === 'M' && (
-                  <span className="ml-auto text-white text-3xl">✓</span>
-                )}
-              </button>
-
-              {/* Nữ */}
-              <button
-                onClick={() => setForm(p => ({ ...p, gender: p.gender === 'F' ? null : 'F' }))}
-                className="flex items-center gap-4 rounded-2xl transition-all active:scale-[0.98]"
-                style={{
-                  height: 88,
-                  padding: '0 24px',
-                  background: form.gender === 'F' ? '#BE185D' : 'white',
-                  border: `3px solid ${form.gender === 'F' ? '#BE185D' : '#D1D5DB'}`,
-                  boxShadow: form.gender === 'F' ? '0 6px 20px rgba(190,24,93,0.30)' : '0 2px 6px rgba(0,0,0,0.08)',
-                }}
-              >
-                <span style={{ fontSize: 44 }}>👩</span>
-                <span
-                  className="font-bold"
-                  style={{ fontSize: 26, color: form.gender === 'F' ? 'white' : '#1F2937' }}
-                >
-                  Nữ
-                </span>
-                {form.gender === 'F' && (
-                  <span className="ml-auto text-white text-3xl">✓</span>
-                )}
-              </button>
-            </div>
-
-            <div className="flex gap-3 mt-auto">
-              <button
-                onClick={() => { setForm(p => ({ ...p, gender: null })); setStep('phone') }}
-                className="btn-outline border-gray-300 text-gray-600"
-                style={{ flex: 1 }}
-              >
-                Bỏ qua
-              </button>
-              <button onClick={next} className="btn-solid" style={{ background: 'var(--c-reg)', flex: 2 }}>
-                Tiếp theo →
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* ── Step: Số điện thoại ── */}
-        {step === 'phone' && (
-          <div className="flex flex-col gap-4 flex-1">
-            <div>
-              <label className="field-label">Số điện thoại</label>
-              <div className="text-sm text-gray-500">Nhấn các phím để nhập ({form.phone.length}/10)</div>
-            </div>
-
-            <PhoneNumpad
-              value={form.phone}
-              onChange={phone => setForm(p => ({ ...p, phone }))}
-            />
-
-            <div className="flex gap-3 mt-auto">
-              <button
-                onClick={() => { setForm(p => ({ ...p, phone: '' })); submit() }}
-                className="btn-outline border-gray-300 text-gray-600"
-                style={{ flex: 1 }}
-                disabled={createPatient.isPending}
-              >
-                Bỏ qua
-              </button>
-              <button
-                onClick={submit}
-                disabled={createPatient.isPending}
-                className="btn-solid"
-                style={{ background: 'var(--c-reg)', flex: 2 }}
-              >
-                {createPatient.isPending ? '⏳ Đang lưu...' : '✅ Hoàn thành'}
-              </button>
-            </div>
-          </div>
-        )}
+                  <div className="flex w-full gap-4">
+                     <Button variant="secondary" className="flex-1 h-16 text-lg font-bold text-emerald-800 rounded-2xl bg-emerald-100 hover:bg-emerald-50 shadow-none border-0" onClick={() => navigate('/station/registration')}>
+                        Về Menu Ghi Danh
+                     </Button>
+                     <Button className="flex-1 h-16 text-lg font-bold bg-white text-emerald-700 hover:bg-slate-50 shadow-lg rounded-2xl" onClick={() => {
+                        setForm({ full_name: '', birth_year: '', gender: null, phone: '' })
+                        setCreated(null)
+                        setStep('name')
+                     }}>
+                        <User className="mr-2" /> Đk Người Tiếp Theo
+                     </Button>
+                  </div>
+               </Card>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
-    </div>
+    </PageTransition>
   )
 }

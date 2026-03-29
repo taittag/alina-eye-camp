@@ -1,11 +1,18 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
+import { Eye, Check, ChevronLeft } from 'lucide-react'
+
 import { api } from '../../lib/api'
 import { addToSyncQueue } from '../../lib/db'
+import { usePatient, useUpdatePatientStation } from '../../hooks/usePatient'
+
+import { PageTransition } from '../../components/ui/PageTransition'
+import { Button } from '../../components/ui/Button'
+import { Card, CardContent } from '../../components/ui/Card'
+import { TouchNumpad } from '../../components/ui/TouchNumpad'
 import { PatientCard } from '../../components/shared/PatientCard'
 import { StationProgress } from '../../components/shared/StationProgress'
-import { useUpdatePatientStation } from '../../hooks/usePatient'
 
 const VA_OPTIONS = ['6/6', '6/9', '6/12', '6/18', '6/24', '6/36', '6/60', 'CF', 'HM', 'PL', 'NPL']
 
@@ -15,100 +22,37 @@ const VA_MAP: Record<string, number> = {
   'CF': 0.05, 'HM': 0.02, 'PL': 0.01, 'NPL': 0.0,
 }
 
-const GROUP_INFO: Record<number, { label: string; bg: string; text: string; desc: string }> = {
-  1: { label: 'Nhóm 1', bg: '#DCFCE7', text: '#166534', desc: 'Thị lực bình thường' },
-  2: { label: 'Nhóm 2', bg: '#FEF9C3', text: '#854D0E', desc: 'Cần kính điều chỉnh' },
-  3: { label: 'Nhóm 3', bg: '#FEE2E2', text: '#991B1B', desc: 'Cần chuyển viện' },
-}
-
+// Sub-components
 function VAGrid({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
   return (
-    <div>
-      <div className="text-sm font-bold text-gray-600 mb-2">{label}</div>
-      <div className="grid grid-cols-4 gap-2">
+    <div className="flex flex-col gap-2">
+      <div className="text-sm font-bold uppercase tracking-wider text-slate-500">{label}</div>
+      <div className="grid grid-cols-4 sm:grid-cols-6 gap-2">
         {VA_OPTIONS.map(v => {
           const selected = value === v
           const score = VA_MAP[v]
-          const accent =
-            score >= 0.5
-              ? { bg: '#DCFCE7', text: '#166534', border: '#86EFAC', sel: '#16A34A' }
-              : score >= 0.3
-              ? { bg: '#FEF9C3', text: '#854D0E', border: '#FDE047', sel: '#CA8A04' }
-              : { bg: '#FEE2E2', text: '#991B1B', border: '#FCA5A5', sel: '#DC2626' }
+          let colorClass = score >= 0.5 ? "text-emerald-700 bg-emerald-50 border-emerald-200" :
+                           score >= 0.3 ? "text-amber-700 bg-amber-50 border-amber-200" :
+                           "text-red-700 bg-red-50 border-red-200"
+          
+          if (selected) {
+            colorClass = score >= 0.5 ? "bg-emerald-600 text-white border-emerald-600 shadow-md shadow-emerald-600/30" :
+                         score >= 0.3 ? "bg-amber-600 text-white border-amber-600 shadow-md shadow-amber-600/30" :
+                         "bg-red-600 text-white border-red-600 shadow-md shadow-red-600/30"
+          }
+
           return (
-            <button key={v} type="button" onClick={() => onChange(selected ? '' : v)}
-              className="rounded-2xl font-bold text-sm transition-all active:scale-95"
-              style={{
-                height: 52,
-                background: selected ? accent.sel : accent.bg,
-                color: selected ? 'white' : accent.text,
-                border: `2px solid ${selected ? accent.sel : accent.border}`,
-                boxShadow: selected ? '0 3px 10px rgba(0,0,0,0.20)' : 'none',
-              }}>
+            <button 
+              key={v} 
+              type="button" 
+              onClick={() => onChange(selected ? '' : v)}
+              className={`h-[56px] rounded-2xl border-2 font-bold text-[15px] transition-all touch-manipulation active:scale-95 ${colorClass}`}
+            >
               {v}
             </button>
           )
         })}
       </div>
-      {value && (
-        <div className="mt-1.5 text-xs text-gray-500 text-center font-medium">
-          Đã chọn: <span className="font-bold text-gray-800">{value}</span>
-        </div>
-      )}
-    </div>
-  )
-}
-
-const IOP_KEYS: string[] = ['1','2','3','4','5','6','7','8','9','.','0','\u232b']
-
-function IOPInput({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
-  const [focused, setFocused] = useState(false)
-  const append = (k: string) => {
-    if (k === '\u232b') { onChange(value.slice(0, -1)); return }
-    if (k === '.') { if (value.includes('.')) return; onChange((value || '0') + '.'); return }
-    if (value.length >= 5) return
-    onChange(value + k)
-  }
-  const numVal = parseFloat(value)
-  const isHigh = !isNaN(numVal) && numVal > 21
-  return (
-    <div className="flex flex-col gap-2">
-      <div className="text-sm font-bold text-gray-600">{label}</div>
-      <button type="button" onClick={() => setFocused(v => !v)}
-        className="rounded-2xl border-2 font-bold text-center transition-all"
-        style={{
-          height: 56, fontSize: 22,
-          borderColor: focused ? '#2563EB' : isHigh ? '#FCA5A5' : '#E5E7EB',
-          background: isHigh ? '#FEE2E2' : focused ? '#EFF6FF' : '#F9FAFB',
-          color: isHigh ? '#DC2626' : '#111827',
-        }}>
-        {value
-          ? <span>{value} <span style={{ fontSize: 13, color: '#9CA3AF' }}>mmHg</span></span>
-          : <span style={{ color: '#9CA3AF', fontSize: 16 }}>bấm để nhập</span>
-        }
-      </button>
-      {focused && (
-        <div className="grid grid-cols-3 gap-1.5">
-          {IOP_KEYS.map((k, i) => (
-            <button key={i} type="button" onPointerDown={e => { e.preventDefault(); append(k) }}
-              className="rounded-xl font-bold transition-all active:scale-95"
-              style={{
-                height: 48, fontSize: k === '\u232b' ? 20 : 22,
-                background: k === '\u232b' ? '#FEE2E2' : 'white',
-                color: k === '\u232b' ? '#DC2626' : '#111827',
-                border: `2px solid ${k === '\u232b' ? '#FCA5A5' : '#E5E7EB'}`,
-                boxShadow: '0 1px 3px rgba(0,0,0,0.08)',
-              }}>
-              {k}
-            </button>
-          ))}
-        </div>
-      )}
-      {isHigh && (
-        <div className="text-xs text-red-600 font-semibold">
-          Nhãn áp cao (>=22 mmHg) - se phan loai Nhóm 3
-        </div>
-      )}
     </div>
   )
 }
@@ -119,205 +63,227 @@ function computeGroup(va_r: string, va_l: string, iop_r: string, iop_l: string):
   const vaWorse = vaVals.length ? Math.min(...vaVals) : null
   const iopR = iop_r ? parseFloat(iop_r) : null
   const iopL = iop_l ? parseFloat(iop_l) : null
-  const iopVals = [iopR, iopL].filter((v): v is number => v !== null && !isNaN(v))
-  const iopMax = iopVals.length ? Math.max(...iopVals) : null
-  if (vaWorse === null && iopMax === null) return null
-  if ((iopMax !== null && iopMax > 21) || (vaWorse !== null && vaWorse < 0.3)) return 3
-  if (vaWorse !== null && vaWorse < 0.5) return 2
-  return 1
+  
+  if (iopR !== null && iopR > 21) return 3
+  if (iopL !== null && iopL > 21) return 3
+  
+  if (vaWorse !== null) {
+    if (vaWorse >= 0.5) return 1
+    if (vaWorse >= 0.3) return 2
+    return 3
+  }
+  return null
 }
-
-interface FormState {
-  va_right: string; va_left: string
-  iop_right: string; iop_left: string
-  notes: string
-}
-const INITIAL: FormState = { va_right: '', va_left: '', iop_right: '', iop_left: '', notes: '' }
 
 export function VisionExamPage() {
-  const { patientId } = useParams<{ patientId: string }>()
+  const { patientId } = useParams()
   const navigate = useNavigate()
-  const qc = useQueryClient()
+  const queryClient = useQueryClient()
+  
+  const { data: patient, isLoading: loadingPatient } = usePatient(patientId)
+  const mutateStation = useUpdatePatientStation()
 
-  const { data: patient, isLoading, error: fetchError } = useQuery({
-    queryKey: ['patient', patientId],
-    queryFn: () => api.get(`/api/patients/${patientId}`).then(r => r.data),
-    enabled: !!patientId,
-  })
+  const [form, setForm] = useState({ va_right: '', va_left: '', iop_right: '', iop_left: '', notes: '' })
+  const [activeIop, setActiveIop] = useState<'right' | 'left' | null>(null)
+  const [saving, setSaving] = useState(false)
 
-  const [form, setForm] = useState<FormState>(INITIAL)
-  const [submitting, setSubmitting] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [submitted, setSubmitted] = useState(false)
-  const advanceStation = useUpdatePatientStation()
+  // Sync existing data
+  useEffect(() => {
+    if (patientId && navigator.onLine) {
+      api.get(`/api/exams/${patientId}`).then(res => {
+        const d = res.data
+        if (d) setForm(prev => ({ ...prev, ...d, notes: d.notes || '' }))
+      }).catch(() => {})
+    }
+  }, [patientId])
 
-  const previewGroup = computeGroup(form.va_right, form.va_left, form.iop_right, form.iop_left)
+  const predictedGroup = computeGroup(form.va_right, form.va_left, form.iop_right, form.iop_left)
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!patient) return
-    setSubmitting(true); setError(null)
+  const handleSave = async (autoForward = false) => {
+    if (!patientId || !patient) return
+    setSaving(true)
+    
+    // Assign group correctly
+    let nextStation = 'refraction' // Default
+    if (autoForward && predictedGroup) {
+      if (predictedGroup === 1) nextStation = 'consultation' // skip refraction if perfect
+      if (predictedGroup === 3) nextStation = 'consultation' // refer to top doctor immediately
+    }
+
     const payload = {
-      patient_id: patient.id,
-      va_right: form.va_right || null,
-      va_left: form.va_left || null,
+      patient_id: patientId,
+      va_right: form.va_right,
+      va_left: form.va_left,
       iop_right: form.iop_right ? parseFloat(form.iop_right) : null,
       iop_left: form.iop_left ? parseFloat(form.iop_left) : null,
-      notes: form.notes.trim() || null,
+      notes: form.notes,
+      station: 'vision',
+      is_completed: autoForward,
+      suggestedGroup: predictedGroup
     }
+    
     try {
-      await api.post(`/api/patients/${patient.id}/vision`, payload)
-      qc.invalidateQueries({ queryKey: ['patient', patient.id] })
-      setSubmitted(true)
-    } catch {
-      try {
-        await addToSyncQueue(`/api/patients/${patient.id}/vision`, 'POST', payload)
-        setSubmitted(true)
-      } catch { setError('Lưu thất bại. Vui lòng thử lại.') }
-    } finally { setSubmitting(false) }
+      if (navigator.onLine) {
+        await api.post('/api/exams', payload)
+        if (autoForward) {
+          if (predictedGroup) await api.put(`/api/patients/${patientId}/group`, { groupClassification: predictedGroup })
+          await mutateStation.mutateAsync({ patientId, station: nextStation })
+        }
+      } else {
+        await addToSyncQueue('/api/exams', 'POST', payload)
+        if (autoForward) {
+           if (predictedGroup) await addToSyncQueue(`/api/patients/${patientId}/group`, 'PUT', { groupClassification: predictedGroup })
+           await addToSyncQueue(`/api/patients/${patientId}/station`, 'PUT', { station: nextStation })
+        }
+      }
+      queryClient.invalidateQueries({ queryKey: ['exams', patientId] })
+      if (autoForward) navigate('/station/vision')
+    } catch (e) {
+      alert('Lỗi lưu dữ liệu')
+    } finally {
+      setSaving(false)
+    }
   }
 
-  const handleAdvance = async () => {
-    if (!patient) return
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const raw = patient as any
-    const grp = raw.group_classification ?? raw.groupClassification
-    const next = grp === 1 ? 'consultation' : 'refraction'
-    const nextRoute = grp === 1 ? '/station/consultation' : '/station/refraction'
-    await advanceStation.mutateAsync({ patientId: patient.id, station: next })
-    navigate(nextRoute)
+  if (loadingPatient) return <div className="p-8 text-center text-slate-500 font-medium">Đang tải hồ sơ...</div>
+  if (!patient) return <div className="p-8 text-center text-red-500 font-medium font-bold">Không tìm thấy bệnh nhân</div>
+
+  const isComplete = form.va_right && form.va_left && form.iop_right && form.iop_left
+
+  if (activeIop) {
+    return (
+      <PageTransition className="fixed inset-0 z-50 bg-slate-100 flex flex-col pt-safe pb-safe">
+        <div className="flex bg-white items-center justify-between px-6 py-4 shadow-sm border-b">
+          <Button variant="ghost" onClick={() => setActiveIop(null)} className="-ml-3">
+             <ChevronLeft /> Quay lại
+          </Button>
+          <div className="font-bold text-lg text-slate-800">
+            Nhãn Áp Mắt {activeIop === 'right' ? 'Phải (P)' : 'Trái (T)'}
+          </div>
+          <div className="w-20" />
+        </div>
+        <div className="flex-1 overflow-auto flex flex-col items-center justify-center p-6 gap-8">
+           <div className="text-[64px] font-black text-slate-900 h-24 flex items-center justify-center border-b-4 border-slate-200 min-w-[200px]">
+              {form[`iop_${activeIop}`]}<span className="text-2xl text-slate-400 ml-2">mmHg</span>
+           </div>
+           <TouchNumpad 
+             value={form[`iop_${activeIop}`]} 
+             onChange={(v) => {
+               if (v.length > 4) return
+               setForm(p => ({ ...p, [`iop_${activeIop}`]: v }))
+             }}
+             onSubmit={() => setActiveIop(null)}
+           />
+        </div>
+      </PageTransition>
+    )
   }
-
-  if (isLoading) return (
-    <div className="flex items-center justify-center min-h-[40vh]">
-      <div className="w-10 h-10 border-4 border-yellow-400 border-t-transparent rounded-full animate-spin" />
-    </div>
-  )
-
-  if (fetchError || !patient) return (
-    <div className="p-4 max-w-xl mx-auto text-center py-16">
-      <div className="text-gray-400 text-lg mb-4">Không tìm thấy bệnh nhân</div>
-      <button onClick={() => navigate('/station/vision')}
-        className="bg-yellow-500 text-white px-6 py-3 rounded-xl font-semibold">
-        Về hàng chờ
-      </button>
-    </div>
-  )
-
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const raw = patient as any
-  const normalizedPatient = {
-    id: raw.id,
-    patientCode: raw.patient_code ?? raw.patientCode ?? '',
-    fullName: raw.full_name ?? raw.fullName ?? '',
-    currentStation: raw.current_station ?? raw.currentStation ?? '',
-    groupClassification: raw.group_classification ?? raw.groupClassification,
-    phone: raw.phone ?? undefined,
-    dob: raw.dob ?? undefined,
-  }
-
-  const gi = previewGroup ? GROUP_INFO[previewGroup] : null
 
   return (
-    <div className="p-4 max-w-xl mx-auto pb-8">
-      <div className="flex items-center gap-3 mb-4">
-        <button onClick={() => navigate('/station/vision')}
-          className="w-10 h-10 rounded-xl flex items-center justify-center text-gray-500 hover:bg-gray-100 min-h-0">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-            strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-            <polyline points="15 18 9 12 15 6"/>
-          </svg>
-        </button>
-        <h1 className="font-bold text-gray-900" style={{ fontSize: 22 }}>Tiền khám</h1>
-      </div>
-
-      <PatientCard patient={normalizedPatient} />
-
-      <div className="bg-white rounded-xl border border-gray-200 p-3 shadow-sm overflow-x-auto my-3">
-        <StationProgress currentStation={normalizedPatient.currentStation} />
-      </div>
-
-      {submitted ? (
-        <div className="rounded-2xl p-5 flex flex-col gap-4"
-          style={{ background: '#F0FDF4', border: '2px solid #86EFAC' }}>
-          <div className="flex items-center gap-3">
-            <span style={{ fontSize: 32 }}>✅</span>
-            <div>
-              <div className="font-bold text-green-800 text-lg">Đã lưu kết quả tiền khám!!</div>
-              {gi && (
-                <div className="inline-flex items-center gap-1.5 mt-1 px-3 py-1 rounded-xl text-sm font-bold"
-                  style={{ background: gi.bg, color: gi.text }}>
-                  {gi.label} - {gi.desc}
-                </div>
-              )}
-            </div>
-          </div>
-          <div className="bg-white rounded-xl p-3 grid grid-cols-2 gap-2 text-sm">
-            {form.va_right && <div>Thị lực phải: <span className="font-bold">{form.va_right}</span></div>}
-            {form.va_left && <div>Thị lực trái: <span className="font-bold">{form.va_left}</span></div>}
-            {form.iop_right && <div>IOP phải: <span className="font-bold">{form.iop_right} mmHg</span></div>}
-            {form.iop_left && <div>IOP trái: <span className="font-bold">{form.iop_left} mmHg</span></div>}
-          </div>
-          {previewGroup === 1 && (
-            <div className="text-xs text-green-700 bg-green-50 rounded-xl p-3">
-              Nhóm 1 - bo qua kham kinh, chuyển thẳng sang Tư vấn
-            </div>
-          )}
-          <button onClick={handleAdvance} disabled={advanceStation.isPending}
-            className="btn-solid" style={{ background: '#CA8A04' }}>
-            {advanceStation.isPending ? 'Đang chuyển...'
-              : previewGroup === 1 ? 'Chuyển sang Tư vấn' : 'Chuyển sang Khám kính'}
-          </button>
+    <PageTransition className="flex flex-col min-h-screen bg-slate-50 safe-paddings">
+      {/* HEADER */}
+      <div className="bg-[#6B7D93] text-white px-5 py-4 flex items-center gap-4 sticky top-0 z-10 shadow-sm">
+        <Button size="icon" className="bg-white/20 hover:bg-white/30 text-white rounded-xl" onClick={() => navigate('/station/vision')}>
+           <ChevronLeft size={28} />
+        </Button>
+        <div>
+          <h1 className="font-bold text-xl">Khám Thị Lực (Tiền Khám)</h1>
+          <p className="text-white/80 text-sm font-medium">Nhập VA & Nhãn Áp</p>
         </div>
-      ) : (
-        <form onSubmit={handleSubmit} className="flex flex-col gap-5">
-          {error && (
-            <div className="bg-red-50 border border-red-200 rounded-xl p-3 text-sm text-red-700 font-medium">
-              {error}
+      </div>
+
+      <div className="p-4 sm:p-6 lg:p-8 max-w-4xl mx-auto w-full flex flex-col gap-6 pb-32">
+        <PatientCard patient={patient} />
+        <StationProgress currentStation="vision" />
+
+        {/* VA Section */}
+        <Card className="rounded-[32px] overflow-hidden border-0 shadow-[0_8px_30px_rgba(0,0,0,0.04)]">
+          <CardContent className="p-6 sm:p-8 flex flex-col gap-8 pt-8">
+            <div className="flex items-center gap-3 border-b pb-4">
+              <div className="w-12 h-12 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center">
+                <Eye size={24} />
+              </div>
+              <div>
+                <h2 className="text-2xl font-bold text-slate-800">Thị lực không kính (VA)</h2>
+                <p className="text-slate-500 font-medium">Đo bằng bảng Snellen</p>
+              </div>
             </div>
-          )}
-          {gi && (
-            <div className="flex items-center gap-2 px-4 py-3 rounded-xl text-sm font-bold"
-              style={{ background: gi.bg, color: gi.text }}>
-              Dự đoán: {gi.label} - {gi.desc}
-            </div>
-          )}
 
-          <div className="bg-white rounded-2xl border border-gray-200 p-4 shadow-sm flex flex-col gap-4">
-            <h3 className="font-bold text-gray-800 text-base">
-              Thị lực (VA)
-            </h3>
-            <VAGrid label="Mắt phải (OD)" value={form.va_right}
-              onChange={v => setForm(p => ({ ...p, va_right: v }))} />
-            <div className="border-t border-gray-100" />
-            <VAGrid label="Mắt trái (OS)" value={form.va_left}
-              onChange={v => setForm(p => ({ ...p, va_left: v }))} />
-          </div>
+            <VAGrid label="Mắt Phải (Right/OD)" value={form.va_right} onChange={v => setForm(p => ({...p, va_right: v}))} />
+            <VAGrid label="Mắt Trái (Left/OS)" value={form.va_left} onChange={v => setForm(p => ({...p, va_left: v}))} />
+          </CardContent>
+        </Card>
 
-          <div className="bg-white rounded-2xl border border-gray-200 p-4 shadow-sm flex flex-col gap-4">
-            <h3 className="font-bold text-gray-800 text-base">Nhãn áp (IOP)</h3>
-            <div className="grid grid-cols-2 gap-4">
-              <IOPInput label="Mắt phải (OD)" value={form.iop_right}
-                onChange={v => setForm(p => ({ ...p, iop_right: v }))} />
-              <IOPInput label="Mắt trái (OS)" value={form.iop_left}
-                onChange={v => setForm(p => ({ ...p, iop_left: v }))} />
-            </div>
-          </div>
+        {/* IOP Section */}
+        <Card className="rounded-[32px] overflow-hidden border-0 shadow-[0_8px_30px_rgba(0,0,0,0.04)]">
+           <CardContent className="p-6 sm:p-8 flex flex-col gap-6 pt-8">
+              <div className="flex items-center gap-3 border-b pb-4 mb-2">
+                <div className="w-12 h-12 rounded-full bg-indigo-100 text-indigo-600 flex items-center justify-center font-black text-xl">
+                  mmHg
+                </div>
+                <div>
+                  <h2 className="text-2xl font-bold text-slate-800">Nhãn Áp (IOP)</h2>
+                  <p className="text-slate-500 font-medium">Sử dụng tonometer</p>
+                </div>
+              </div>
 
-          <div>
-            <label className="field-label">Ghi chú (tùy chọn)</label>
-            <textarea value={form.notes} onChange={e => setForm(p => ({ ...p, notes: e.target.value }))}
-              rows={2} placeholder="Ghi chú thêm..."
-              className="w-full border-2 border-gray-200 rounded-2xl px-4 py-3 text-sm focus:outline-none focus:border-yellow-400 resize-none bg-white" />
-          </div>
+              <div className="grid grid-cols-2 gap-4">
+                 {[ 
+                   { key: 'right', label: 'Mắt Phải (OD)' }, 
+                   { key: 'left', label: 'Mắt Trái (OS)' } 
+                 ].map(eye => {
+                   const val = form[`iop_${eye.key}` as keyof typeof form]
+                   const numVal = parseFloat(val)
+                   const isHigh = !isNaN(numVal) && numVal > 21
+                   
+                   return (
+                     <div key={eye.key} className="flex flex-col gap-2">
+                       <div className="text-sm font-bold uppercase tracking-wider text-slate-500">{eye.label}</div>
+                       <button
+                         onClick={() => setActiveIop(eye.key as any)}
+                         className={`
+                           h-[80px] rounded-[20px] border-2 font-bold text-[28px] transition-all touch-manipulation active:scale-[0.97] flex items-center justify-center
+                           ${val 
+                              ? isHigh ? 'bg-red-50 border-red-200 text-red-600' : 'bg-blue-50 border-blue-200 text-blue-700'
+                              : 'bg-slate-50 border-slate-200 text-slate-400 border-dashed'
+                           }
+                         `}
+                       >
+                         {val ? <>{val} <span className="text-sm ml-1 opacity-70">mmHg</span></> : 'Nhập số'}
+                       </button>
+                       {isHigh && <div className="text-xs text-red-600 font-bold mt-1 text-center">⚠ Cao (&gt; 21)</div>}
+                     </div>
+                   )
+                 })}
+              </div>
+           </CardContent>
+        </Card>
 
-          <button type="submit"
-            disabled={submitting || (!form.va_right && !form.va_left && !form.iop_right && !form.iop_left)}
-            className="btn-solid" style={{ background: '#CA8A04' }}>
-            {submitting ? 'Đang lưu...' : 'Lưu kết quả tiền khám'}
-          </button>
-        </form>
-      )}
-    </div>
+      </div>
+
+      {/* FIXED BOTTOM BAR */}
+      <div className="fixed bottom-0 left-0 right-0 bg-white/80 backdrop-blur-xl border-t p-4 sm:p-6 pb-safe flex justify-between items-center gap-4 z-40">
+         <div className="flex flex-col">
+            {predictedGroup ? (
+               <div className="flex flex-col font-medium">
+                 <span className="text-xs text-slate-500 uppercase tracking-widest font-bold">Dự Kiến:</span>
+                 <span className={`text-lg font-black ${
+                   predictedGroup === 1 ? 'text-emerald-600' : predictedGroup === 2 ? 'text-amber-600' : 'text-red-600'
+                 }`}>Nhóm {predictedGroup}</span>
+               </div>
+            ) : <span className="text-slate-400 font-medium text-sm">Chưa đủ dữ liệu nhóm</span>}
+         </div>
+
+         <div className="flex gap-3">
+           <Button size="lg" variant="secondary" onClick={() => handleSave(false)} disabled={saving} className="h-16 rounded-2xl px-6 text-[17px]">
+             Lưu nháp
+           </Button>
+           <Button size="lg" className="h-16 rounded-2xl px-8 text-[17px] bg-[#6B7D93] hover:bg-[#5A697B] active:bg-[#4B5867]" 
+                   disabled={!isComplete || saving} onClick={() => handleSave(true)}>
+             <Check className="mr-2" size={24} /> Hoàn tất
+           </Button>
+         </div>
+      </div>
+    </PageTransition>
   )
 }

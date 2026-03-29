@@ -1,212 +1,113 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { useEventStore } from '../store/event.store'
+import { motion } from 'framer-motion'
+import { FilePlus, QrCode, Users, Activity, Eye, Stethoscope, CreditCard, Settings, BarChart } from 'lucide-react'
+
 import { useStationStore } from '../store/station.store'
+import { PageTransition } from '../components/ui/PageTransition'
 import { getStation } from '../config/stations'
-import { api } from '../lib/api'
-import { format } from 'date-fns'
-
-interface EventOption {
-  id: string
-  name: string
-  location: string
-  campDate: string
-}
-
-/* ── Tile definitions with solid colors ── */
-const TILES = [
-  { id: 'registration', label: 'Registration', icon: '📋', color: '#1BA870', route: '/station/registration' },
-  { id: 'vision',       label: 'Pre-Screening', icon: '👁',  color: '#6B7D93', route: '/station/vision' },
-  { id: 'refraction',   label: 'Examination',   icon: '🔭',  color: '#D4920A', route: '/station/refraction' },
-  { id: 'consultation', label: 'Consultation',  icon: '🩺',  color: '#9055A2', route: '/station/consultation' },
-  { id: 'payment',      label: 'Dispense',      icon: '💳',  color: '#E06020', route: '/station/payment' },
-  { id: 'participants', label: 'Participants',  icon: '👥',  color: '#1BA870', route: '/patients' },
-  { id: 'dashboard',    label: 'Dashboard',     icon: '📊',  color: '#6B7D93', route: '/dashboard' },
-  { id: 'import',       label: 'Summary',       icon: '📑',  color: '#D4920A', route: '/import' },
-]
-
-/* White SVG icon wrapper */
-function TileIcon({ emoji, size = 56 }: { emoji: string; size?: number }) {
-  return (
-    <div
-      className="flex items-center justify-center rounded-full"
-      style={{
-        width: size, height: size,
-        background: 'rgba(255,255,255,0.20)',
-        fontSize: size * 0.52,
-        lineHeight: 1,
-      }}
-    >
-      {emoji}
-    </div>
-  )
-}
 
 export function HomePage() {
   const navigate = useNavigate()
-  const { activeEvent, setActiveEvent } = useEventStore()
   const { setStation } = useStationStore()
 
-  const [showSelector, setShowSelector] = useState(false)
-  const [events, setEvents]           = useState<EventOption[]>([])
-  const [loading, setLoading]         = useState(false)
-  const [err, setErr]                 = useState<string | null>(null)
-
-  const fetchEvents = async () => {
-    setLoading(true); setErr(null)
-    try {
-      const res = await api.get('/api/events')
-      const raw = Array.isArray(res.data) ? res.data : (res.data?.items ?? [])
-      setEvents(raw.map((e: Record<string, unknown>) => ({
-        id:       e.id as string,
-        name:     e.name as string,
-        location: e.location as string,
-        campDate: (e.camp_date ?? e.campDate ?? '') as string,
-      })))
-    } catch { setErr('Không thể tải danh sách. Kiểm tra kết nối server.') }
-    finally { setLoading(false) }
+  // App-like container grid
+  const handleNav = (route: string, stationId?: string | null) => {
+    if (stationId) {
+      const station = getStation(stationId)
+      if (station) setStation(station)
+    }
+    navigate(route)
   }
 
-  const handleTile = (tile: typeof TILES[0]) => {
-    const station = getStation(tile.id)
-    if (station) setStation(station)
-    navigate(tile.route)
+  const apps = [
+    { label: 'Đăng Ký Mới', icon: FilePlus, color: 'bg-[#1BA870]', route: '/station/registration/new', stationId: 'registration' },
+    { label: 'Quét QR', icon: QrCode, color: 'bg-emerald-600', route: '/station/registration', stationId: 'registration' },
+    { label: 'Bệnh Nhân', icon: Users, color: 'bg-sky-500', route: '/patients', stationId: null },
+    { label: 'Thị Lực', icon: Eye, color: 'bg-[#6B7D93]', route: '/station/vision', stationId: 'vision' },
+    { label: 'Khám Kính', icon: Activity, color: 'bg-[#D4920A]', route: '/station/refraction', stationId: 'refraction' },
+    { label: 'Tư Vấn', icon: Stethoscope, color: 'bg-[#9055A2]', route: '/station/consultation', stationId: 'consultation' },
+    { label: 'Thu Ngân', icon: CreditCard, color: 'bg-[#E06020]', route: '/station/payment', stationId: 'payment' },
+    { label: 'Dashboard', icon: BarChart, color: 'bg-slate-700', route: '/dashboard', stationId: null },
+    { label: 'Cài Đặt', icon: Settings, color: 'bg-slate-800', route: '/settings', stationId: null },
+  ]
+
+  // Time clock layout
+  const [time, setTime] = useState(new Date())
+  useEffect(() => {
+    const t = setInterval(() => setTime(new Date()), 1000)
+    return () => clearInterval(t)
+  }, [])
+
+  const containerVariants = {
+    hidden: { opacity: 0 },
+    show: {
+      opacity: 1,
+      transition: {
+        staggerChildren: 0.05
+      }
+    }
+  }
+
+  const itemVariants = {
+    hidden: { opacity: 0, y: 30, scale: 0.9 },
+    show: { opacity: 1, y: 0, scale: 1, transition: { type: "spring" as const, stiffness: 350, damping: 25 } }
   }
 
   return (
-    <div className="min-h-full" style={{ background: 'var(--bg)' }}>
-
-      {/* ── Camp info panel ─────────────────────────────── */}
-      <div className="bg-white border-b border-gray-200 px-5 py-4">
-        {activeEvent ? (
-          <div className="flex items-start justify-between gap-3 max-w-5xl mx-auto">
-            <div>
-              <div className="text-xs font-bold uppercase tracking-widest text-gray-400 mb-1">
-                Camp Cluster Currently Running
-              </div>
-              <div className="font-bold text-gray-900" style={{ fontSize: 17 }}>{activeEvent.name}</div>
-              <div className="mt-1 flex flex-wrap gap-x-4 gap-y-0.5 text-sm text-gray-600">
-                {activeEvent.campDate && (
-                  <span>📅 {format(new Date(activeEvent.campDate), 'dd/MM/yyyy')}</span>
-                )}
-                <span>📍 {activeEvent.location}</span>
-              </div>
-            </div>
-            <button
-              onClick={() => { setShowSelector(true); fetchEvents() }}
-              className="text-xs font-bold text-blue-600 hover:text-blue-800 underline min-h-0 py-1 flex-shrink-0"
-            >
-              Đổi
-            </button>
+    <PageTransition className="min-h-[100dvh] bg-[#F0F2F5] relative pb-12 overflow-x-hidden safe-paddings flex flex-col">
+      {/* Dynamic Header */}
+      <div className="pt-16 pb-12 px-8 flex justify-between items-end max-w-6xl mx-auto w-full">
+        <div>
+          <h1 className="text-[40px] leading-none font-extrabold text-slate-900 tracking-tight">ALINA EYE CAMP</h1>
+          <p className="text-[19px] font-medium text-slate-500 mt-2">Hệ thống quản lý khám lưu động</p>
+        </div>
+        <div className="text-right pb-1">
+          <div className="text-[34px] font-bold text-slate-800 tabular-nums leading-none">
+            {time.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}
           </div>
-        ) : (
-          <div className="max-w-5xl mx-auto flex items-center justify-between gap-3">
-            <div>
-              <div className="font-bold text-amber-800" style={{ fontSize: 15 }}>Chưa chọn sự kiện</div>
-              <div className="text-sm text-amber-600">Chọn camp để bắt đầu làm việc</div>
-            </div>
-            <button
-              onClick={() => { setShowSelector(true); fetchEvents() }}
-              className="btn-solid px-6 text-base"
-              style={{ background: 'var(--c-reg)', width: 'auto', height: 48, fontSize: 15 }}
-            >
-              Chọn sự kiện
-            </button>
+          <div className="text-[16px] font-semibold text-slate-500 mt-1">
+            {time.toLocaleDateString('vi-VN', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' })}
           </div>
-        )}
+        </div>
       </div>
 
-      {/* ── Station grid ────────────────────────────────── */}
-      <div className="p-4 max-w-5xl mx-auto">
-        <div className="grid grid-cols-4 gap-3">
-          {TILES.map((tile, i) => (
-            <button
-              key={tile.id}
-              onClick={() => handleTile(tile)}
-              className="tile"
-              style={{
-                background: tile.color,
-                animationDelay: `${i * 0.05}s`,
-              }}
+      {/* Grid Launcher - iOS iPad Style */}
+      <motion.div 
+        variants={containerVariants}
+        initial="hidden"
+        animate="show"
+        className="px-8 flex-1 w-full max-w-6xl mx-auto"
+      >
+        <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-5 gap-x-6 gap-y-12 shrink-0">
+          {apps.map((app) => (
+            <motion.button
+              key={app.label}
+              variants={itemVariants}
+              onClick={() => handleNav(app.route, app.stationId)}
+              className="group flex flex-col items-center gap-4 touch-manipulation focus:outline-none w-full"
             >
-              <TileIcon emoji={tile.icon} size={60} />
-              <span className="text-white font-bold leading-tight" style={{ fontSize: 16 }}>
-                {tile.label}
+              <div className={`
+                w-[120px] h-[120px] sm:w-[130px] sm:h-[130px] rounded-[32px] ${app.color} 
+                shadow-[0_12px_24px_rgba(0,0,0,0.12)] 
+                flex items-center justify-center
+                transform transition-all duration-200
+                group-active:scale-95 group-active:brightness-90
+                group-hover:-translate-y-1 group-hover:shadow-[0_16px_32px_rgba(0,0,0,0.18)]
+                border border-white/20
+                relative overflow-hidden
+              `}>
+                <div className="absolute inset-0 bg-gradient-to-tr from-black/10 to-transparent pointer-events-none" />
+                <app.icon className="w-[56px] h-[56px] text-white drop-shadow-md z-10" strokeWidth={1.5} />
+              </div>
+              <span className="text-[17px] font-bold text-slate-700 tracking-tight">
+                {app.label}
               </span>
-            </button>
+            </motion.button>
           ))}
         </div>
+      </motion.div>
 
-        {/* ── Footer ─────────────────────────────────────── */}
-        <div className="mt-6 flex items-center justify-between text-sm text-gray-400">
-          <div className="flex gap-4">
-            <button onClick={() => navigate('/settings')} className="hover:text-gray-700 min-h-0 py-1 transition-colors">⚙ Cài đặt</button>
-            <button onClick={() => navigate('/network')}  className="hover:text-gray-700 min-h-0 py-1 transition-colors">🌐 Mạng</button>
-            <button onClick={() => navigate('/sync')}     className="hover:text-gray-700 min-h-0 py-1 transition-colors">🔄 Sync</button>
-          </div>
-          <span className="text-xs">Alina Eye Camp v1.0</span>
-        </div>
-      </div>
-
-      {/* ── Event selector modal ─────────────────────────── */}
-      {showSelector && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 animate-fade-in"
-          style={{ background: 'rgba(0,0,0,0.50)' }}
-          onClick={e => e.target === e.currentTarget && setShowSelector(false)}
-        >
-          <div className="bg-white rounded-2xl w-full max-w-md overflow-hidden animate-slide-up shadow-2xl">
-            <div className="flex items-center justify-between px-5 py-4 border-b border-gray-200"
-              style={{ background: 'var(--navy)' }}>
-              <span className="text-white font-bold text-lg">Chọn sự kiện</span>
-              <button onClick={() => setShowSelector(false)}
-                className="w-9 h-9 rounded-xl flex items-center justify-center text-white/70 hover:bg-white/10 min-h-0 text-2xl">
-                ×
-              </button>
-            </div>
-            <div className="p-4 max-h-[60vh] overflow-y-auto">
-              {loading ? (
-                <div className="flex flex-col gap-2">
-                  {[1,2,3].map(i => <div key={i} className="h-16 rounded-xl animate-pulse bg-gray-100" />)}
-                </div>
-              ) : err ? (
-                <div className="py-8 text-center">
-                  <div className="text-red-600 text-sm mb-3">{err}</div>
-                  <button onClick={fetchEvents}
-                    className="btn-solid px-6 text-base"
-                    style={{ background: 'var(--c-reg)', width: 'auto', height: 48 }}>
-                    Thử lại
-                  </button>
-                </div>
-              ) : events.length === 0 ? (
-                <div className="py-10 text-center text-gray-400">
-                  <div className="text-4xl mb-3">📋</div>
-                  <div className="text-sm">Chưa có sự kiện nào</div>
-                  <div className="text-xs mt-1 text-gray-300">Tạo event qua script setup_event.py</div>
-                </div>
-              ) : (
-                <div className="flex flex-col gap-2">
-                  {events.map(ev => (
-                    <button key={ev.id}
-                      onClick={() => { setActiveEvent(ev); setShowSelector(false) }}
-                      className="text-left p-4 rounded-xl border-2 transition-all w-full min-h-0"
-                      style={{
-                        borderColor: activeEvent?.id === ev.id ? 'var(--c-reg)' : '#E5E7EB',
-                        background:  activeEvent?.id === ev.id ? '#EDFAF5' : '#fff',
-                      }}>
-                      <div className="font-bold text-gray-900">{ev.name}</div>
-                      <div className="text-sm text-gray-500 mt-0.5">
-                        📍 {ev.location}
-                        {ev.campDate && <> · 📅 {format(new Date(ev.campDate), 'dd/MM/yyyy')}</>}
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
+    </PageTransition>
   )
 }

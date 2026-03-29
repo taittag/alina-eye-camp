@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { api } from '../lib/api'
 import { useEventStore } from '../store/event.store'
 import { STATIONS } from '../config/stations'
+import { uiColor, uiShadow } from '../theme/uiTokens'
 
 /* ── Types ───────────────────────────────────────────────── */
 interface ApiPatient {
@@ -53,14 +54,14 @@ function PatientRow({ patient, onClick }: { patient: ApiPatient; onClick: () => 
     <button
       onClick={onClick}
       className="w-full text-left bg-white rounded-2xl flex items-center gap-3 px-4 py-3.5 transition-all active:scale-[0.99] min-h-[72px]"
-      style={{ boxShadow: '0 1px 4px rgba(0,0,0,0.07)', border: '2px solid transparent' }}
-      onMouseEnter={e => (e.currentTarget.style.borderColor = '#1BA870')}
+      style={{ boxShadow: uiShadow.card, border: '2px solid transparent' }}
+      onMouseEnter={e => (e.currentTarget.style.borderColor = uiColor.primary)}
       onMouseLeave={e => (e.currentTarget.style.borderColor = 'transparent')}
     >
       {/* Avatar */}
       <div
         className="rounded-xl flex items-center justify-center font-bold text-white flex-shrink-0"
-        style={{ width: 44, height: 44, background: 'var(--c-reg)', fontSize: 18 }}
+        style={{ width: 44, height: 44, background: uiColor.primary, fontSize: 18 }}
       >
         {patient.full_name.charAt(0).toUpperCase()}
       </div>
@@ -128,8 +129,8 @@ function Chip({
       onClick={onClick}
       className="flex items-center gap-1.5 px-3 py-2 rounded-xl border-2 text-sm font-semibold flex-shrink-0 transition-all"
       style={{
-        background: active ? (color ?? 'var(--c-reg)') : 'white',
-        borderColor: active ? (color ?? 'var(--c-reg)') : '#E5E7EB',
+        background: active ? (color ?? uiColor.primary) : uiColor.surface,
+        borderColor: active ? (color ?? uiColor.primary) : uiColor.borderSubtle,
         color: active ? 'white' : '#374151',
         minHeight: 40,
       }}
@@ -177,7 +178,7 @@ function PatientDetailModal({
   return (
     <div
       className="fixed inset-0 z-50 flex items-end justify-center sm:items-center p-4 animate-fade-in"
-      style={{ background: 'rgba(0,0,0,0.50)' }}
+      style={{ background: uiColor.overlay }}
       onClick={e => e.target === e.currentTarget && onClose()}
     >
       <div
@@ -191,7 +192,7 @@ function PatientDetailModal({
           <div className="flex items-center gap-3">
             <div
               className="rounded-xl flex items-center justify-center font-bold text-white"
-              style={{ width: 44, height: 44, background: 'var(--c-reg)', fontSize: 20 }}
+              style={{ width: 44, height: 44, background: uiColor.primary, fontSize: 20 }}
             >
               {patient.full_name.charAt(0).toUpperCase()}
             </div>
@@ -260,7 +261,7 @@ function PatientDetailModal({
               <button
                 onClick={goToStation}
                 className="btn-solid flex-1 text-base"
-                style={{ background: 'var(--c-reg)', height: 52 }}
+                style={{ background: uiColor.primary, height: 52 }}
               >
                 Đến bàn khám →
               </button>
@@ -334,7 +335,7 @@ export function PatientListPage() {
   ]
 
   return (
-    <div className="min-h-full" style={{ background: 'var(--bg)' }}>
+    <div className="min-h-full" style={{ background: uiColor.pageBg }}>
       {/* Header */}
       <div className="sticky top-0 z-10 bg-white border-b border-gray-200 px-4 pt-4 pb-3 flex flex-col gap-3">
         <div className="flex items-center justify-between">
@@ -351,7 +352,7 @@ export function PatientListPage() {
             <h1 className="font-bold text-gray-900" style={{ fontSize: 20 }}>👥 Bệnh nhân</h1>
             <span
               className="font-bold px-2.5 py-0.5 rounded-xl text-white text-sm"
-              style={{ background: 'var(--c-reg)' }}
+              style={{ background: uiColor.primary }}
             >
               {patients.length}
             </span>
@@ -427,7 +428,7 @@ export function PatientListPage() {
             <button
               onClick={() => refetch()}
               className="btn-solid px-6 text-base"
-              style={{ background: 'var(--c-reg)', width: 'auto', height: 48 }}
+              style={{ background: uiColor.primary, width: 'auto', height: 48 }}
             >
               Thử lại
             </button>
