@@ -86,7 +86,10 @@ def _uuid() -> str:
 
 
 def _now() -> datetime:
-    return datetime.now(timezone.utc)
+    # Use naive UTC datetime — SQLite does not have native timezone support,
+    # and Python 3.9 fromisoformat() cannot parse the 'Z' suffix that
+    # timezone-aware datetimes produce when serialised.
+    return datetime.utcnow()
 
 
 # ---------------------------------------------------------------------------
@@ -106,8 +109,8 @@ class Event(Base):
         nullable=False,
         default=EventStatusEnum.draft,
     )
-    created_at = Column(DateTime(timezone=True), nullable=False, default=_now)
-    updated_at = Column(DateTime(timezone=True), nullable=False, default=_now, onupdate=_now)
+    created_at = Column(DateTime(), nullable=False, default=_now)
+    updated_at = Column(DateTime(), nullable=False, default=_now, onupdate=_now)
 
     # Relationships
     patients = relationship("Patient", back_populates="event", cascade="all, delete-orphan")
@@ -139,8 +142,8 @@ class Patient(Base):
         nullable=False,
         default=SyncStatusEnum.pending,
     )
-    created_at = Column(DateTime(timezone=True), nullable=False, default=_now)
-    updated_at = Column(DateTime(timezone=True), nullable=False, default=_now, onupdate=_now)
+    created_at = Column(DateTime(), nullable=False, default=_now)
+    updated_at = Column(DateTime(), nullable=False, default=_now, onupdate=_now)
 
     # Relationships
     event = relationship("Event", back_populates="patients")
@@ -162,7 +165,7 @@ class VisionExam(Base):
     iop_left = Column(Numeric(6, 2), nullable=True)
     notes = Column(Text, nullable=True)
     staff_id = Column(String(36), ForeignKey("staff.id", ondelete="SET NULL"), nullable=True)
-    created_at = Column(DateTime(timezone=True), nullable=False, default=_now)
+    created_at = Column(DateTime(), nullable=False, default=_now)
 
     # Relationships
     patient = relationship("Patient", back_populates="vision_exams")
@@ -188,7 +191,7 @@ class RefractionExam(Base):
     add_left = Column(Numeric(5, 2), nullable=True)
     notes = Column(Text, nullable=True)
     staff_id = Column(String(36), ForeignKey("staff.id", ondelete="SET NULL"), nullable=True)
-    created_at = Column(DateTime(timezone=True), nullable=False, default=_now)
+    created_at = Column(DateTime(), nullable=False, default=_now)
 
     # Relationships
     patient = relationship("Patient", back_populates="refraction_exams")
@@ -206,7 +209,7 @@ class Consultation(Base):
     referral_date = Column(Date, nullable=True)
     notes = Column(Text, nullable=True)
     staff_id = Column(String(36), ForeignKey("staff.id", ondelete="SET NULL"), nullable=True)
-    created_at = Column(DateTime(timezone=True), nullable=False, default=_now)
+    created_at = Column(DateTime(), nullable=False, default=_now)
 
     # Relationships
     patient = relationship("Patient", back_populates="consultations")
@@ -232,8 +235,8 @@ class Order(Base):
     ipos_transaction_id = Column(String(255), nullable=True, index=True)
     ipos_payload = Column(JSON, nullable=True)
     notes = Column(Text, nullable=True)
-    created_at = Column(DateTime(timezone=True), nullable=False, default=_now)
-    updated_at = Column(DateTime(timezone=True), nullable=False, default=_now, onupdate=_now)
+    created_at = Column(DateTime(), nullable=False, default=_now)
+    updated_at = Column(DateTime(), nullable=False, default=_now, onupdate=_now)
 
     # Relationships
     patient = relationship("Patient", back_populates="orders")
@@ -264,7 +267,7 @@ class Appointment(Base):
         SAEnum(AppointmentTypeEnum, name="appointment_type_enum", native_enum=False),
         nullable=False,
     )
-    scheduled_date = Column(DateTime(timezone=True), nullable=False)
+    scheduled_date = Column(DateTime(), nullable=False)
     location = Column(String(500), nullable=True)
     notes = Column(Text, nullable=True)
     status = Column(
@@ -272,7 +275,7 @@ class Appointment(Base):
         nullable=False,
         default=AppointmentStatusEnum.scheduled,
     )
-    created_at = Column(DateTime(timezone=True), nullable=False, default=_now)
+    created_at = Column(DateTime(), nullable=False, default=_now)
 
     # Relationships
     patient = relationship("Patient", back_populates="appointments")
@@ -287,7 +290,7 @@ class Product(Base):
     price = Column(Numeric(12, 2), nullable=False)
     unit = Column(String(50), nullable=False, default="pcs")
     stock = Column(Integer, nullable=False, default=0)
-    created_at = Column(DateTime(timezone=True), nullable=False, default=_now)
+    created_at = Column(DateTime(), nullable=False, default=_now)
 
     # Relationships
     order_items = relationship("OrderItem", back_populates="product")
@@ -299,7 +302,7 @@ class Staff(Base):
     id = Column(String(36), primary_key=True, default=_uuid)
     name = Column(String(255), nullable=False)
     role = Column(String(100), nullable=False)
-    created_at = Column(DateTime(timezone=True), nullable=False, default=_now)
+    created_at = Column(DateTime(), nullable=False, default=_now)
 
 
 class SyncQueue(Base):
@@ -319,5 +322,5 @@ class SyncQueue(Base):
         default=SyncQueueStatusEnum.pending,
     )
     retry_count = Column(Integer, nullable=False, default=0)
-    created_at = Column(DateTime(timezone=True), nullable=False, default=_now)
-    processed_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(), nullable=False, default=_now)
+    processed_at = Column(DateTime(), nullable=True)

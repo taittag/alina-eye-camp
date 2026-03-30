@@ -7,7 +7,34 @@ from typing import Optional
 from sqlalchemy.orm import Session
 from sqlalchemy import func
 
-from db.models import Patient, Event, SyncQueue, SyncQueueStatusEnum, SyncOperationEnum, StationEnum
+from db.models import Patient, Event, SyncQueue, SyncQueueStatusEnum, SyncOperationEnum, StationEnum, GenderEnum
+
+
+# ---------------------------------------------------------------------------
+# Gender normalization: accept 'male'/'female' (frontend) OR 'M'/'F' (DB)
+# ---------------------------------------------------------------------------
+
+_GENDER_MAP = {
+    "male": GenderEnum.M,
+    "female": GenderEnum.F,
+    "m": GenderEnum.M,
+    "f": GenderEnum.F,
+    "other": GenderEnum.other,
+}
+
+
+def _normalize_gender(value: Optional[str]) -> Optional[GenderEnum]:
+    if value is None:
+        return None
+    v = value.strip().lower()
+    mapped = _GENDER_MAP.get(v)
+    if mapped:
+        return mapped
+    # Try direct enum lookup (e.g. 'M', 'F' already)
+    try:
+        return GenderEnum(value.strip())
+    except ValueError:
+        return GenderEnum.other
 
 
 # ---------------------------------------------------------------------------
@@ -28,7 +55,7 @@ class PatientCreate:
         self.event_id = event_id
         self.full_name = full_name
         self.dob = dob
-        self.gender = gender
+        self.gender = _normalize_gender(gender)
         self.phone = phone
         self.address = address
 

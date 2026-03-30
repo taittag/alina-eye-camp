@@ -1,6 +1,8 @@
-import { useEffect, useCallback } from 'react'
+import { useEffect, useCallback, useRef } from 'react'
 import { useNetworkStore } from '../store/network.store'
 import { api } from '../lib/api'
+import { processSyncQueue } from '../lib/db'
+import { getServerUrl } from '../config/server'
 
 export function useNetwork() {
   const {
@@ -13,12 +15,22 @@ export function useNetwork() {
     setLastSyncAt,
   } = useNetworkStore()
 
+  // Track previous online state to detect false→true transition
+  const prevOnlineRef = useRef<boolean>(serverOnline)
+
   const checkServer = useCallback(async () => {
     try {
       await api.get('/api/health', { timeout: 3000 })
+      const wasOffline = !prevOnlineRef.current
+      prevOnlineRef.current = true
       setServerOnline(true)
+      // Replay any writes that were queued while server was offline
+      if (wasOffline) {
+        processSyncQueue(getServerUrl()).catch(console.error)
+      }
       return true
     } catch {
+      prevOnlineRef.current = false
       setServerOnline(false)
       return false
     }

@@ -79,11 +79,14 @@ export function AppShell({ children }: AppShellProps) {
           <div className="flex items-center gap-2 flex-shrink-0">
             <SyncBadge count={pendingSyncCount} />
 
-            {/* Dot status */}
-            <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg" style={{ background: 'rgba(255,255,255,0.10)' }}>
-              <span className={`w-2.5 h-2.5 rounded-full ${serverOnline ? 'bg-green-400' : 'bg-red-400 animate-pulse'}`} />
-              <span className="text-white/80 text-xs font-semibold hidden sm:block">
-                {serverOnline ? 'Server OK' : 'Offline'}
+            {/* Station Server status pill */}
+            <div
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg"
+              style={{ background: 'rgba(255,255,255,0.10)' }}
+            >
+              <span className={`w-2.5 h-2.5 rounded-full flex-shrink-0 ${serverOnline ? 'bg-green-400' : 'bg-red-400 animate-pulse'}`} />
+              <span className={`text-xs font-bold hidden sm:block ${serverOnline ? 'text-green-300' : 'text-red-300'}`}>
+                Station Server: {serverOnline ? 'OK' : 'FAILED'}
               </span>
             </div>
 
